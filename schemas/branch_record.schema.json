@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RoboDojo push_T research branch record",
+  "description": "One attempted branch or one layout with no opportunity. Relative artifact paths and SHA-256 digests identify private run outputs. Use the same anchor_id for related replays. Do not publish trajectories in the scaffold.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_manifest", "layout", "episode_id", "branch_id", "role", "status", "policy_input", "accounting"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run_manifest": {
+      "$ref": "#/$defs/artifact",
+      "description": "Immutable run manifest with code/weight/stats hashes, expert/calibration revisions where used, simulator/controller settings, layout split and pilot configuration."
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "id", "split", "seed", "source", "manifest"],
+      "properties": {
+        "task": { "enum": ["push_T", "push_T_random"] },
+        "id": { "$ref": "#/$defs/id" },
+        "split": { "enum": ["pilot", "train", "development", "calibration", "locked_test", "transfer", "reference"] },
+        "seed": { "$ref": "#/$defs/count" },
+        "source": { "enum": ["research_generator", "native_reproduction"] },
+        "manifest": { "$ref": "#/$defs/artifact" }
+      },
+      "allOf": [{
+        "if": { "properties": { "source": { "const": "native_reproduction" } } },
+        "then": { "properties": { "split": { "const": "reference" } } },
+        "else": { "properties": { "split": { "not": { "const": "reference" } } } }
+      }]
+    },
+    "episode_id": { "$ref": "#/$defs/id" },
+    "branch_id": { "$ref": "#/$defs/id" },
+    "role": {
+      "enum": ["nominal", "nominal_repeat", "positive_probe", "negative_probe", "single_probe", "oracle_correction", "equal_norm_random", "learned_correction", "ranked_proposal", "teacher_correction", "no_opportunity", "layout_attempt"]
+    },
+    "status": {
+      "enum": ["completed_prefix", "early_terminal", "execution_failure", "measurement_failure", "replay_failure", "rejected", "no_opportunity"]
+    },
+    "reason": { "$ref": "#/$defs/id" },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anchor_id", "replan_index", "controller_step", "action_seed", "video_seed", "history", "prior_commands", "action_codec_id", "nominal_chunk"],
+      "properties": {
+        "anchor_id": { "$ref": "#/$defs/id" },
+        "replan_index": { "$ref": "#/$defs/count" },
+        "controller_step": { "$ref": "#/$defs/count" },
+        "action_seed": { "$ref": "#/$defs/count" },
+        "video_seed": { "$ref": "#/$defs/count" },
+        "history": { "$ref": "#/$defs/artifact", "description": "Per-environment native RGB, proprioception, timestamps and instruction up to the decision; links may be stored within the manifest." },
+        "prior_commands": { "$ref": "#/$defs/artifact", "description": "Every issued command from reset up to this anchor, including an empty log at tick zero." },
+        "action_codec_id": { "$ref": "#/$defs/id" },
+        "nominal_chunk": { "type": "array", "minItems": 32, "maxItems": 32, "items": { "$ref": "#/$defs/ee16" } },
+        "normalized_chunk": { "$ref": "#/$defs/artifact", "description": "Optional exact tensor with shape [32,16], before inverse normalization." }
+      }
+    },
+    "policy_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["goal_source"],
+      "properties": {
+        "goal_source": { "enum": ["none", "rgb_estimator", "oracle_state"] },
+        "estimate": { "$ref": "#/$defs/artifact", "description": "Exact decision-time block and target estimates, table-frame calibration ID, visibility, confidence, and individual timestamps. Oracle data enter policy inputs only in explicitly privileged arms." }
+      },
+      "allOf": [{
+        "if": { "properties": { "goal_source": { "enum": ["rgb_estimator", "oracle_state"] } } },
+        "then": { "required": ["estimate"] }
+      }]
+    },
+    "intervention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["basis_id", "coefficients", "requested_prefix"],
+      "properties": {
+        "basis_id": { "$ref": "#/$defs/id" },
+        "coefficients": { "$ref": "#/$defs/bounded_vector4", "description": "Signed, dimensionless left x/y and right x/y coefficients. Zero for a nominal draw." },
+        "direction": { "$ref": "#/$defs/bounded_vector4", "description": "For signed probe pairs, store the SAME unit design direction v in both rows. Coefficients carry the sign." },
+        "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "pair_id": { "$ref": "#/$defs/id" },
+        "requested_prefix": { "$ref": "#/$defs/prefix", "description": "Requested physical commands after perturbation and before any controller clipping. For a fallback, use the nominal prefix." },
+        "decision_reason": { "$ref": "#/$defs/id" },
+        "proposal_count": { "type": "integer", "minimum": 1 },
+        "predicted_gain": { "type": "number" },
+        "uncertainty": { "type": "number", "minimum": 0 }
+      }
+    },
+    "trace": {
+      "type": "array",
+      "maxItems": 24,
+      "items": { "$ref": "#/$defs/tick" },
+      "description": "One record per issued post-anchor command, including failed IK. Save exact low-level targets and physics-substep diagnostics in controller_trace. An incomplete prefix retains its true length."
+    },
+    "controller_trace": {
+      "$ref": "#/$defs/artifact",
+      "description": "Time-aligned per-arm IK and actual joint targets after clipping, interpolation and gripper remapping, measured joints, and physics substeps. This is an outcome log."
+    },
+    "replay_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compared_branch_id", "endpoint_error_m", "orientation_error_rad", "same_ik_and_termination", "passed"],
+      "properties": {
+        "compared_branch_id": { "$ref": "#/$defs/id" },
+        "endpoint_error_m": { "type": "number", "minimum": 0 },
+        "orientation_error_rad": { "type": "number", "minimum": 0 },
+        "same_ik_and_termination": { "type": "boolean" },
+        "passed": { "type": "boolean" }
+      }
+    },
+    "oracle_labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame_id", "start_block", "target", "end_block", "lift_violation"],
+      "properties": {
+        "frame_id": { "$ref": "#/$defs/id", "description": "Environment-relative world-axis metric frame, or documented transform into the calibrated table frame." },
+        "start_block": { "$ref": "#/$defs/pose7" },
+        "target": { "$ref": "#/$defs/pose7" },
+        "end_block": { "$ref": "#/$defs/pose7" },
+        "lift_violation": { "type": "boolean" },
+        "contact_mode_changed": { "type": ["boolean", "null"], "description": "Null if contact instrumentation could not resolve the label." }
+      },
+      "description": "Evaluator-only object truth, kept separate from the policy_input snapshot. Derive yaw response from the common start pose and unwrap about the nominal endpoint. A short trace is a censored outcome."
+    },
+    "episode_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminated", "native_success", "termination_reason"],
+      "properties": {
+        "terminated": { "type": "boolean" },
+        "native_success": { "type": ["boolean", "null"] },
+        "termination_reason": { "$ref": "#/$defs/id" }
+      },
+      "allOf": [{
+        "if": { "properties": { "terminated": { "const": false } } },
+        "then": { "properties": { "native_success": { "type": "null" } } },
+        "else": { "properties": { "native_success": { "type": "boolean" } } }
+      }]
+    },
+    "accounting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["budget", "resets", "approach_commands", "replay_commands", "post_anchor_commands", "continuation_commands", "physics_substeps", "rejected_commands", "rejected_layouts", "wall_seconds", "human_minutes"],
+      "properties": {
+        "budget": { "enum": ["pilot", "collection", "development", "calibration", "evaluation"] },
+        "resets": { "$ref": "#/$defs/count" },
+        "approach_commands": { "$ref": "#/$defs/count" },
+        "replay_commands": { "$ref": "#/$defs/count" },
+        "post_anchor_commands": { "type": "integer", "minimum": 0, "maximum": 24 },
+        "continuation_commands": { "$ref": "#/$defs/count" },
+        "physics_substeps": { "$ref": "#/$defs/count" },
+        "rejected_commands": { "$ref": "#/$defs/count" },
+        "rejected_layouts": { "$ref": "#/$defs/count" },
+        "wall_seconds": { "type": "number", "minimum": 0 },
+        "human_minutes": { "type": "number", "minimum": 0 }
+      },
+      "description": "Incremental costs incurred by this attempt. Sum the four command counters. An attempted command that reaches the controller counts even on IK failure. Record pre-issue rejects separately. Count a shared approach once per actual collection, and charge every replay. Charge the full corpus to each method in matched comparisons."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "role": { "enum": ["positive_probe", "negative_probe"] } } },
+      "then": { "required": ["anchor", "intervention"], "properties": { "intervention": { "required": ["direction", "radius", "pair_id"] } } }
+    },
+    {
+      "if": { "properties": { "role": { "const": "single_probe" } } },
+      "then": { "required": ["anchor", "intervention"], "properties": { "intervention": { "required": ["direction", "radius"] } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "completed_prefix" } } },
+      "then": {
+        "required": ["anchor", "intervention", "trace"],
+        "properties": { "trace": { "minItems": 24 }, "accounting": { "properties": { "post_anchor_commands": { "const": 24 } } } }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["early_terminal", "execution_failure", "measurement_failure"] } } },
+      "then": { "required": ["anchor", "intervention", "trace", "reason"] }
+    },
+    {
+      "if": {
+        "properties": {
+          "layout": { "properties": { "source": { "const": "research_generator" } } },
+          "status": { "enum": ["completed_prefix", "early_terminal"] }
+        }
+      },
+      "then": { "required": ["oracle_labels", "controller_trace"], "description": "Record simulator truth in the analyzer for scored runs. Missing endpoint or controller measurements use measurement_failure; the interaction still counts." }
+    },
+    {
+      "if": { "properties": { "status": { "const": "early_terminal" } } },
+      "then": {
+        "required": ["episode_outcome"],
+        "properties": { "trace": { "maxItems": 23 }, "episode_outcome": { "properties": { "terminated": { "const": true } } } }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["rejected", "no_opportunity"] } } },
+      "then": {
+        "required": ["reason"],
+        "properties": { "trace": { "maxItems": 0 }, "accounting": { "properties": { "post_anchor_commands": { "const": 0 } } } }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "replay_failure" } } },
+      "then": { "required": ["reason", "anchor", "trace"], "description": "Count every command spent on a replay, including a full duplicate prefix when its endpoint failed the reproducibility check." }
+    },
+    {
+      "if": { "properties": { "role": { "const": "no_opportunity" } } },
+      "then": { "properties": { "status": { "const": "no_opportunity" } } },
+      "else": { "properties": { "status": { "not": { "const": "no_opportunity" } } } }
+    },
+    {
+      "if": { "properties": { "role": { "const": "layout_attempt" } } },
+      "then": { "properties": { "status": { "const": "rejected" }, "accounting": { "properties": { "rejected_layouts": { "minimum": 1 } } } } }
+    },
+    {
+      "if": { "properties": { "layout": { "properties": { "source": { "const": "native_reproduction" } } } } },
+      "then": { "properties": { "role": { "enum": ["nominal", "nominal_repeat", "layout_attempt"] }, "policy_input": { "properties": { "goal_source": { "const": "none" } } } } }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "Artifact path relative to the private run root." },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ee16": {
+      "type": "array", "minItems": 16, "maxItems": 16, "items": { "type": "number" },
+      "description": "Absolute left xyz metres, scalar-first quaternion wxyz, gripper opening, then right in the same order. Preserve raw proposals including out-of-range gripper values for clipping audits."
+    },
+    "pose7": {
+      "type": "array", "minItems": 7, "maxItems": 7, "items": { "type": "number" },
+      "description": "CAD-origin xyz metres then unit quaternion wxyz."
+    },
+    "bounded_vector4": {
+      "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": -1, "maximum": 1 }
+    },
+    "prefix": { "type": "array", "minItems": 24, "maxItems": 24, "items": { "$ref": "#/$defs/ee16" } },
+    "tick": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["native_step", "issued_ee16", "achieved_ee16", "ik", "contact"],
+      "properties": {
+        "native_step": { "$ref": "#/$defs/count" },
+        "issued_ee16": { "$ref": "#/$defs/ee16", "description": "Actual EE16 passed into the controller, in native order." },
+        "achieved_ee16": { "anyOf": [{ "$ref": "#/$defs/ee16" }, { "type": "null" }], "description": "Measured EE16 after execution. Null when the readback failed." },
+        "ik": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "enum": ["success", "failure", "unknown"] }, "description": "[left, right]" },
+        "contact": { "enum": ["none", "left", "right", "both", "unknown"], "description": "Robot-to-block contact at the end of the tick. The substep log preserves transition times." }
+      }
+    }
+  },
+  "$comment": "Cross-record checks for the recorder: unique run/branch IDs, paired anchor and nominal proposals, directions of unit norm, coefficients equal signed radius times direction, contiguous native steps, trace length equal to post_anchor_commands, non-overlapping cost allocation, consistent frames and quaternion geometry, and disjoint split membership."
+}

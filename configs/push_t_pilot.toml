@@ -1,0 +1,169 @@
+# Prospective design, not measured results. Native controls and the research
+# oracle use the same EE16 controller. The oracle uses simulator state.
+schema_version = 1
+study = "push_t_physical_effects"
+upstream_manifest = "configs/upstreams.toml"
+record_schema = "schemas/branch_record.schema.json"
+policy = "dense_robodojo_joint2b_s100000"
+task = "push_T"
+transfer_task = "push_T_random"
+
+[reference]
+official_layout_seed = 1
+clean_layouts = 25
+random_layouts = 25
+suite_episodes = 2100
+suite_pooled_successes = 680
+suite_weighted_success_rate_percent = 33.53
+suite_weighted_score = 40.11
+action_space = "absolute_dual_arm_ee_pose_qwxyz_plus_gripper"
+frame = "Environment-local coordinates with world-aligned axes; table-plane XY translation."
+ee16 = ["left_x_m","left_y_m","left_z_m","left_qw","left_qx","left_qy","left_qz","left_opening","right_x_m","right_y_m","right_z_m","right_qw","right_qx","right_qy","right_qz","right_opening"]
+control_hz = 25
+physics_dt_s = 0.004
+physics_ticks_per_command = 10
+horizon_commands = 32
+executed_prefix_commands = 24
+video_window_frames = 17
+condition_history_frames = 8
+condition_history_stride_commands = 25
+include_episode_anchor = true
+euler_steps = 10
+sigma_shift = 1.0
+base_policy_seed = 1
+video_seed_offset = 1000003
+action_seed_rule = "base_policy_seed + zero-based replan index in the episode"
+video_seed_rule = "action_seed + video_seed_offset"
+temporal_ensemble = false
+max_episode_commands = 600
+
+[splits]
+generator = "numpy.random.Generator(numpy.random.PCG64(split_seed))"
+layout_unit = "whole initial layout and every trajectory or branch derived from it"
+seed_pilot = 104729
+seed_train = 130363
+seed_development = 155921
+seed_calibration = 181081
+seed_locked_test = 206369
+seed_transfer = 231701
+pilot_layouts = 24
+development_layouts = 128
+calibration_layouts = 128
+locked_test_layouts = 200
+transfer_layouts = 200
+pool_rule = "Development and calibration counts define independent ordered pools. Use only as many layouts as the paid allocation permits at each rung. Freeze manifests before collection and prohibit resampling a failed layout to replace it."
+train_stop = "Consume train layout IDs in order up to each cumulative interaction allowance."
+manifest = "Freeze split seeds, generation recipe, layout IDs/poses and content hashes before collection. A seed names an independent research layout stream."
+official_data_use = "Published evaluation layouts are reserved for fixed-system reproduction."
+xy_draw_m = [[-0.45, 0.45], [-0.25, -0.10]]
+yaw_draw_radians = [-3.141592653589793, 3.141592653589793]
+layout_draw_rule = "Use independent uniform x,y,yaw in that order for the block, then the pad. Reject initial intersections of scaled CAD footprints or a footprint extending beyond the table. Count every rejected draw. Write accepted layouts through a research layout provider."
+transfer_draw_rule = "Use disjoint transfer stream, random-variant asset and clutter spec, never training or selecting on its outcomes. Pair changes to friction or delay on the same transfer layouts."
+
+[basis]
+coefficient_dimension = 4
+units = "dimensionless"
+channels_zero_based = [0, 1, 8, 9]
+peak_translation_m = 0.004
+temporal_profile = "sin(pi*i/23)^2 for i=0,...,23"
+coefficient_box = [-1.0, 1.0]
+primary_secant_h = 1.0
+ablation_secant_h = 0.5
+oracle_directions = "the four coordinate unit vectors in listed channel order"
+train_directions = "Random unit vectors from a QR-orthogonalized 4x4 Gaussian draw per anchor block; fix signs by positive R diagonal and cycle its four columns across successive anchors. Reserve independent mixed directions for scoring."
+
+[goal]
+block_label = "t"
+pad_label = "target_t"
+xy_scale_m = 0.007
+yaw_scale_deg = 7.0
+native_orientation = "full shortest quaternion angle"
+native_lift_threshold_m = 0.01
+task_success = "Use native task evaluation including both arms returning home and the lift condition."
+score = "E = sqrt((dx/0.007)^2+(dy/0.007)^2+(wrap_to_pi(dyaw)/radians(7))^2), endpoint block versus pad"
+rgb_pose_acceptance_p90_translation_m = 0.0035
+rgb_pose_acceptance_p90_yaw_deg = 3.5
+report_visibility_coverage = true
+
+[pilot]
+goal_provider = "oracle"
+trigger = "First replan with an unaligned block and one proposed gripper sample simultaneously meeting the XY distance to the footprint and absolute height difference from its top face."
+trigger_xy_m = 0.015
+trigger_z_m = 0.020
+replays_nominal = 2
+signed_coordinate_probes = 8
+independent_optimized_branches = 1
+independent_random_branches = 1
+random_control_seed = 9689
+random_control = "Use a random signed permutation of the solved coefficient vector per layout, seeded by SeedSequence([random_control_seed, layout_index]); redraw if identical unless the vector is zero. This preserves its Euclidean norm and box feasibility."
+max_branches = 288
+max_post_anchor_commands = 6912
+restore = "Reset to the same research scene and replay the exact logged physical command history under the same controller. Count approach/replay commands every time."
+duplicate_xy_tolerance_m = 0.001
+duplicate_angle_tolerance_deg = 1.0
+duplicate_rule = "Require endpoint XY and shortest full quaternion angle within tolerance, identical per-arm IK status sequences, and identical native termination outcomes."
+max_invalid_repeat_fraction = 0.10
+replay_stop = "After the duplicates for the prespecified pilot cohort, stop paired identification if invalid anchors / attempted anchors exceeds 0.10. Zero attempted anchors fails the leverage gate."
+baseline_error = "N = (E_nom1 + E_nom2)/2"
+repeat_error_floor = "abs(E_nom1 - E_nom2)"
+win = "N - E_optimized > repeat_error_floor"
+relative_gain = "(N - E_optimized) / max(N, 1e-12)"
+random_contrast = "E_random - E_optimized"
+missing_anchor = "Keep layout in all 24 denominators; assign zero win, zero relative gain and zero random contrast to unavailable anchors or invalid replay pairs."
+early_termination = "Use terminal object pose for an absorbing native outcome; report termination tick. Truncated or invalid executions earn zero win, zero gain and zero paired contrast; retain failures, attempted commands and lift flags."
+required_wins_of_24 = 17
+min_median_relative_gain = 0.10
+min_median_random_contrast_exclusive = 0.0
+max_new_lift_violations = 0
+lift_comparison = "A new violation is lift on the corrected branch when the nominal branch had none; count every such layout without offsetting it with a rescue."
+gate = "Require all four criteria over the 24 prespecified layouts plus a passing replay check. An invalid denominator or nonfinite decision summary fails closed."
+best_probe_readout = "Score the lowest endpoint error among the eight measured coordinate probes. This comparator reuses paid probes and has oracle information."
+
+[learning]
+expert_history_frames = 4
+effect_horizon_commands = 24
+nominal_effect = ["delta_x_m", "delta_y_m", "delta_yaw_rad"]
+fit_seeds = [17, 29, 43]
+batch_size = 128
+max_updates = 20000
+hidden_widths = [256, 256]
+activation = "SiLU"
+optimizer = "torch.optim.AdamW"
+learning_rate = 0.0003
+parameter_count_match_fraction = 0.05
+outcome_loss_weight = 1.0
+direction_loss_weight = 1.0
+contact_bce_weight = 0.1
+stable_pair_only_for_direction_loss = true
+ensemble_replicas = 3
+ensemble_resampling = "Bootstrap entire source-layout episodes for each member with independent deterministic child seeds under the fit seed."
+calibration_error_quantile = 0.90
+min_calibration_decisions_per_contact_stratum = 30
+solver = "scipy.optimize.lsq_linear"
+ridge = 0.1
+bootstrap_replicas = 10000
+bootstrap_seed = 271828
+interval_percentiles = [2.5, 97.5]
+uncertainty_unit = "Resample locked layout IDs with replacement, retain paired conditions, report paired mean across fit seeds and each fit separately."
+
+[comparisons]
+cumulative_collection_budgets_commands = [25000, 100000, 400000]
+train_command_caps = [17500, 70000, 280000]
+development_command_caps = [3750, 15000, 60000]
+calibration_command_caps = [3750, 15000, 60000]
+allocation = "Cumulative per-method caps are 70% train, 15% development and 15% calibration. Charge native commands as they occur, including any calibration-scene motion and reset-driving or replay commands. For each split, finish the current command at the cap, mark incomplete tuples, and resume within the next rung. Do not charge the same previously collected command again. Record unused allocation when a pool is exhausted."
+insufficient_coverage = "If a rung lacks enough calibration decisions in a predicted contact stratum, abstain in that stratum and report its sample count and coverage. If validation or directional scoring lacks valid samples, report the affected estimate as inconclusive and preserve the budget."
+study_overhead = "Report the untrained oracle pilot, reference reproduction, and locked test in separate ledgers. A method reusing any pilot or test-independent diagnostic labels for fitting must charge the associated collection against its fit budget; the designated primary comparison excludes pilot labels from fitting."
+count_interactions = "Charge approach, replay, nominal, perturbation, rejected/failed executions, development/calibration and teacher-data commands. Report test/evaluation separately. Charge shared data in full to each method."
+report_separately = ["policy_replans","proposals_rejected_before_execution","layout_draws_rejected","sim_resets","physics_ticks","ik_failures","human_minutes","evaluation_commands","p50_and_p95_wall_ms","peak_device_memory"]
+proposal_counts = [1, 2, 4]
+max_p95_latency_relative_difference = 0.10
+flow_step_index_zero_based = 8
+flow_guidance_eta = 1.0
+gain_matched_final = "Multiply clean displacement by abs(actual_step_delta)/actual_sigma for comparison with the penultimate update."
+minimum_target_gain_percentage_points = 5.0
+data_efficiency_rule = "At the first paid budget reaching +5 percentage points over stock on RGB-only native success, require a lower paid budget than matched corrective imitation and a positive paired 95% interval versus imitation at that budget."
+active_uniform_fraction = 0.5
+active_candidate_directions = 16
+friction_multipliers = [0.7, 1.3]
+additional_delay_commands = [1]

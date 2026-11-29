@@ -1,0 +1,113 @@
+# Immutable inputs for a future run. SHA-256 values for large files come from
+# upstream LFS metadata; values for the small dense JSON files were verified
+# from their bytes. Paths in each artifact list are relative to its HF repo.
+schema_version = 1
+audited_on = 2026-11-28
+default_policy = "dense_robodojo_joint2b_s100000"
+
+[dense]
+repository = "https://github.com/roboterax/video-prediction-policy-2"
+revision = "a103a1e1784d3e45014549a82238894d3ed85959"
+model_repository = "https://huggingface.co/Haodong082399/VPP2"
+model_revision = "04824ddb3aae11f13db50984ed7d540c3b77dd9f"
+bundle = "checkpoints/joint2b_s100000"
+step = 100000
+action_parameters = 2028735504
+action_hidden = 1024
+action_ffn = 4096
+action_layers = 40
+configuration_source = "The loader reads the training configuration embedded in action.pt. The HF repository also provides root config.json and the bundle manifest."
+manifest_url = "https://huggingface.co/Haodong082399/VPP2/blob/04824ddb3aae11f13db50984ed7d540c3b77dd9f/checkpoints/joint2b_s100000/manifest.json"
+code_license = "MIT with third-party notices"
+license_url = "https://github.com/roboterax/video-prediction-policy-2/blob/a103a1e1784d3e45014549a82238894d3ed85959/THIRD_PARTY_NOTICES.md"
+weight_terms = "The card identifies the Wan shared-assets license and the code license. A separate grant for the trained VPP2 policy weights is unspecified there."
+model_card = "https://huggingface.co/Haodong082399/VPP2/blob/04824ddb3aae11f13db50984ed7d540c3b77dd9f/README.md#licenses"
+shared_wan_path = "checkpoints/Wan2.1-I2V-14B-480P"
+wan_terms = "https://huggingface.co/Haodong082399/VPP2/blob/04824ddb3aae11f13db50984ed7d540c3b77dd9f/checkpoints/Wan2.1-I2V-14B-480P/LICENSE.txt"
+
+[dense.bundle_files]
+"checkpoints/joint2b_s100000/video.pt" = { bytes = 32790155854, sha256 = "89139f7d043e7c9ad9d24f394e442ce23291e06ef63d1aa44eea1594665e08c4" }
+"checkpoints/joint2b_s100000/action.pt" = { bytes = 4057916513, sha256 = "e3c8bb0e787c6f10e38afc154c75855a0f8b90d747fc5d8767c367d2050e8933" }
+"checkpoints/joint2b_s100000/dataset_stats.json" = { bytes = 100256, sha256 = "2649d4e3ff3d6d400c9953b7c20c79541474f9c38a8a9916b9caacecd8578f16" }
+"checkpoints/joint2b_s100000/manifest.json" = { bytes = 417, sha256 = "ae66dbfc16eb3c75fa89111501412ecb14cd3ab62ce02ff9fc8a457bb3b19aba" }
+"config.json" = { bytes = 2214, sha256 = "f853b7b139bc846909bc53f5cce3b7c2741b3807b75f3b2cd7bce5837f27d5a6" }
+
+# Relative to dense.shared_wan_path. git_blob_sha1 denotes a Git blob object ID.
+[dense.shared_wan_files]
+"Wan2.1_VAE.pth" = { bytes = 507609880, sha256 = "38071ab59bd94681c686fa51d75a1968f64e470262043be31f7a094e442fd981" }
+"models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth" = { bytes = 4772359047, sha256 = "628c9998b613391f193eb67ff68da9667d75f492911e4eb3decf23460a158c38" }
+"models_t5_umt5-xxl-enc-bf16.pth" = { bytes = 11361920418, sha256 = "7cace0da2b446bbbbc57d031ab6cf163a3d59b366da94e5afe36745b746fd81d" }
+"google/umt5-xxl/spiece.model" = { bytes = 4548313, sha256 = "e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458" }
+"google/umt5-xxl/tokenizer.json" = { bytes = 16837417, sha256 = "6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b" }
+"google/umt5-xxl/tokenizer_config.json" = { bytes = 61728, git_blob_sha1 = "4e1cc1cd85599ce0b47fd0a746af188fe4043ff2" }
+"google/umt5-xxl/special_tokens_map.json" = { bytes = 6623, git_blob_sha1 = "14855e7052ffbb595057dfd791d293c1c940db2c" }
+"config.json" = { bytes = 250, git_blob_sha1 = "f5a12b285ec9c2497cafc4a4443fc6ba61b1a30b" }
+"LICENSE.txt" = { bytes = 11357, git_blob_sha1 = "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64" }
+
+[dense.policy_environment]
+platform = "Linux"
+python = "3.10"
+pytorch = "2.11.0+cu130"
+torchvision = "0.26.0+cu130"
+numpy = "1.26.4"
+hydra_core = "1.3.2"
+omegaconf = "2.3.0"
+transformers = "4.49.0"
+requirements = "https://github.com/roboterax/video-prediction-policy-2/blob/a103a1e1784d3e45014549a82238894d3ed85959/requirements.txt"
+reference_constraints = "https://github.com/roboterax/video-prediction-policy-2/blob/a103a1e1784d3e45014549a82238894d3ed85959/environment-reference.txt"
+
+[dense.simulator]
+repository = "https://github.com/RoboDojo-Benchmark/RoboDojo"
+revision = "08b7ee46034c3d0c8a389b2b7bfc138f4d55ee4d"
+profile = "arx_x5"
+python = "3.11"
+isaac_sim = "5.1"
+isaac_lab = "2.3"
+xpolicylab_repository = "https://github.com/XPolicyLab/XPolicyLab"
+xpolicylab_revision = "bb9a0b5f5136a74503b679af830bfd0a3a837d5c"
+reset_patch_url = "https://github.com/roboterax/video-prediction-policy-2/blob/a103a1e1784d3e45014549a82238894d3ed85959/patches/robodojo_spring_button_reset.patch"
+reset_patch_sha256 = "b5e3100a0608d4a70ec1f56b99ea0395d9f8b8bb4ebc0a5859222d3bbfee0c9f"
+install_and_reference = "https://github.com/roboterax/video-prediction-policy-2/blob/a103a1e1784d3e45014549a82238894d3ed85959/docs/evaluation.md"
+license_url = "https://github.com/RoboDojo-Benchmark/RoboDojo/blob/08b7ee46034c3d0c8a389b2b7bfc138f4d55ee4d/LICENSE"
+readme_terms_url = "https://github.com/RoboDojo-Benchmark/RoboDojo/blob/08b7ee46034c3d0c8a389b2b7bfc138f4d55ee4d/README.md#%EF%B8%8F-license"
+terms_discrepancy = "The pinned LICENSE contains MIT terms. The same revision's README describes noncommercial terms and points to LICENSE. Separate asset and simulator terms apply."
+dataset_repository = "https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo"
+dataset_revision = "1127bda94f172d757386945af3eb3a6754d1a4e6"
+dataset_terms = "The dataset card declares apache-2.0; inspect separately licensed assets at acquisition."
+dataset_card = "https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo/blob/1127bda94f172d757386945af3eb3a6754d1a4e6/README.md"
+layout_origin = "Dataset revision is the audited inventory. Verify its assets against the dense release reference before claiming parity."
+protocol = "https://robodojo-benchmark.com/leaderboard/protocol?lang=en"
+
+[bagel]
+role = "Source audit and optional portability comparison"
+repository = "https://github.com/bageldotcom/Bagel-Robotics-1"
+revision = "5ee336773d06019ff3d260ac4a9124f69d7dd7f7"
+model_repository = "https://huggingface.co/bageldotcom/Bagel-Robotics-1"
+code_manifest_model_revision = "df72c6a2962945fb0c4a1c241fc5c505883e245b"
+code_manifest_revision_status = "HF tree API returned 404 RevisionNotFound for this revision on the audit date."
+model_revision = "399fa70b50987a2e7287e1fccf5294406aa4a647"
+model_head_on_audit = "399fa70b50987a2e7287e1fccf5294406aa4a647"
+alternate_verification = "Both weight LFS SHA-256 values, the four support JSON content hashes, and all six file sizes at model_revision match the pinned code manifest."
+alternate_tree_url = "https://huggingface.co/bageldotcom/Bagel-Robotics-1/tree/399fa70b50987a2e7287e1fccf5294406aa4a647"
+checkpoint = "cp1000"
+checkpoint_identity = "790bffc9464fa7a026aa43b217aec2033d186895cad643166daa0bcc01914d5c"
+video_parameters = 12468409664
+checkpoint_manifest = "https://github.com/bageldotcom/Bagel-Robotics-1/blob/5ee336773d06019ff3d260ac4a9124f69d7dd7f7/configs/artifacts.json"
+simulator_revision = "f57e1633ffed59761bc8e568cfe7530c4b33381c"
+xpolicylab_revision = "6baccd57ff958570d0db1588370289ee36c8bb70"
+evaluation = "https://github.com/bageldotcom/Bagel-Robotics-1/blob/5ee336773d06019ff3d260ac4a9124f69d7dd7f7/docs/EVALUATION.md"
+code_license_url = "https://github.com/bageldotcom/Bagel-Robotics-1/blob/5ee336773d06019ff3d260ac4a9124f69d7dd7f7/LICENSE"
+weight_license_url = "https://github.com/bageldotcom/Bagel-Robotics-1/blob/5ee336773d06019ff3d260ac4a9124f69d7dd7f7/WEIGHTS-LICENSE.md"
+weight_terms = "Qualifying noncommercial research grant. Use by or for a for-profit organization requires a paid written agreement. The terms restrict distillation from covered outputs and representations."
+horizon = 32
+executed_prefix = 16
+temporal_ensemble_new = 0.9
+temporal_ensemble_previous_raw = 0.1
+
+[bagel.bundle_files]
+"video.pt" = { bytes = 24937214042, sha256 = "fb62db0b3a74a53aeab60f4b1acc8a5be47274f5c9db166684043521fe2a40bb" }
+"action.pt" = { bytes = 4057916577, sha256 = "9b04836abe5a30972e69ee84e5f5e39c09bf53dd45865551e1d04b42ead90ec3" }
+"dataset_stats.json" = { bytes = 100256, sha256 = "2649d4e3ff3d6d400c9953b7c20c79541474f9c38a8a9916b9caacecd8578f16" }
+"compact_architecture.json" = { bytes = 6563270, sha256 = "a7f6696ab9a9beca785531c2402b81ccd1550745cb6e9ccaad67f658630f6b32" }
+"COMPLETE.json" = { bytes = 2491, sha256 = "eee062fbcb8c92a881117aa7f06b5cd039dfb9912d85571b59a20aa30837b0e1" }
+"validation.json" = { bytes = 88781, sha256 = "9806ad2b0b58f879351da58eede46507a79433ec9e4eb8f37f415cf58f2ef70e" }

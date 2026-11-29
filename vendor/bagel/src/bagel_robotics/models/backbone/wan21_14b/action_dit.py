@@ -340,6 +340,7 @@ class ActionDiT(nn.Module):
         timestep: torch.Tensor,
         context: torch.Tensor,
         context_mask: Optional[torch.Tensor] = None,
+        physics_token_bias: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
         if action_tokens.ndim != 3:
             raise ValueError(
@@ -397,6 +398,10 @@ class ActionDiT(nn.Module):
         t_mod = self.time_projection(t).unflatten(1, (6, self.hidden_dim))
 
         tokens = self.action_encoder(action_tokens)
+        if physics_token_bias is not None:
+            if physics_token_bias.shape != (batch_size, self.hidden_dim):
+                raise ValueError("Expected one physics embedding per action chunk")
+            tokens = tokens + physics_token_bias.to(tokens)[:, None, :]
         context_emb = self.text_embedding(context)
         context_attn_mask = context_mask.unsqueeze(1).expand(-1, seq_len, -1)
         freqs = self.freqs[:seq_len].view(seq_len, 1, -1).to(tokens.device)

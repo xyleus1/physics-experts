@@ -1,4 +1,6 @@
+import hashlib
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 import cv2
@@ -92,6 +94,7 @@ class Model(ModelTemplate):
         self._infer_count_by_virtual = {}
         self._ensemble_by_virtual = {}
         self._last_ensemble = None
+        self._physics_anchor_dir = self.model_cfg.get("physics_anchor_dir") or os.environ.get("BAGEL_PHYSICS_ANCHOR_DIR")
         checkpoint_path = self.model_cfg.get("checkpoint_path") or self.model_cfg.get(
             "ckpt_setting"
         )
@@ -169,6 +172,8 @@ class Model(ModelTemplate):
             },
             "joint_action": {"vector": self._pack_robodojo_ee16_state(obs)},
         }
+        if obs.get("_physics_record_rgb"):
+            adapted["_physics_record_rgb"] = True
         return adapted
 
     CLIENT_ID_FIELD = "_vpp2_client_id"
@@ -263,6 +268,8 @@ class Model(ModelTemplate):
                 if not isinstance(history_obs, dict):
                     continue
                 encoded = self._encode_observation(history_obs)
+                if obs.get("_physics_record_rgb"):
+                    encoded["_physics_record_rgb"] = True
                 self._remember(encoded, history_obs)
                 if self.model is not None and hasattr(self.model, "observe"):
                     self.model.observe(encoded)
@@ -289,18 +296,57 @@ class Model(ModelTemplate):
                 flush=True,
             )
 
-    def _infer_actions(self, obs, instruction):
+    def _infer_actions(self, obs, instruction, *, capture_anchor=False):
         if obs is None:
             raise ValueError("No observation is available. Call update_obs() before get_action().")
-        action_chunk = self.model._infer_action_chunk(obs, instruction)
+        if capture_anchor:
+            action_chunk, snapshot = self.model._infer_action_chunk(obs, instruction, capture_anchor=True)
+        else:
+            action_chunk = self.model._infer_action_chunk(obs, instruction)
         action_chunk = np.asarray(action_chunk, dtype=np.float32)
         if action_chunk.ndim == 1:
             action_chunk = action_chunk[None, :]
         virtual = int(obs["env_idx"])
         ensemble = self._ensemble_by_virtual.setdefault(virtual, TemporalEnsemble())
+        previous = ensemble.previous
         action_chunk = ensemble.apply(action_chunk)
         self._last_ensemble = ensemble.last_info
-        return self._unpack_robodojo_ee16_actions(action_chunk)
+        actions = self._unpack_robodojo_ee16_actions(action_chunk)
+        if self._physics_anchor_dir:
+            self._write_anchor_sidecar(ensemble, virtual)
+        if capture_anchor:
+            snapshot.update(actions=actions, raw_chunk=ensemble.last_info["new_chunk"],
+                            previous_raw_chunk=previous, old_aligned=ensemble.last_info["old_aligned"],
+                            prefix=action_chunk)
+            return snapshot
+        return actions
+
+    def _write_anchor_sidecar(self, ensemble, virtual):
+        """One unique episode directory per client/environment, including process restarts."""
+        info = ensemble.last_info
+        client_id = str(self._client_key())
+        if not hasattr(ensemble, "_physics_directory"):
+            client_hash = hashlib.sha256(client_id.encode()).hexdigest()[:16]
+            parent = Path(self._physics_anchor_dir) / client_hash
+            parent.mkdir(parents=True, exist_ok=True)
+            ensemble._physics_directory = Path(tempfile.mkdtemp(prefix=f"episode_{virtual}_", dir=parent))
+        directory = ensemble._physics_directory
+        index = info["start_step"] // 16
+        payload = dict(raw_chunk=info["new_chunk"], prefix=info["output"], client_id=client_id,
+                       replan_index=index, old_aligned=(info["old_aligned"] if info["overlap"]
+                                                       else np.empty((0, 16), dtype=np.float32)))
+        if self.model.base_seed is not None:
+            # Inference can consume a seed even when a previous replan failed before blending.
+            seed = self.model.base_seed + self.model._inference_index_by_env[virtual] - 1
+            payload.update(action_seed=seed, video_seed=seed + self.model.video_seed_offset)
+        with tempfile.NamedTemporaryFile(mode="wb", dir=directory, delete=False) as temporary:
+            path = Path(temporary.name)
+        try:
+            with path.open("wb") as stream:
+                np.savez(stream, **payload)
+            os.replace(path, directory / f"replan_{index:06d}.npz")
+        finally:
+            path.unlink(missing_ok=True)
 
     def get_action(self, obs=None):
         self._bind_client(obs)
@@ -310,7 +356,16 @@ class Model(ModelTemplate):
         virtual = self._last_virtual_by_client.get(client)
         if virtual is not None:
             self._check_history_alignment(virtual)
+        if isinstance(obs, dict) and obs.get("_physics_proposal"):
+            return self._infer_actions(last_obs, instruction, capture_anchor=True)
         return self._infer_actions(last_obs, instruction)
+
+    def physics_policy_info(self):
+        """Report the policy actually loaded by this server without starting a replan."""
+        adapter = getattr(self.model, "physics_adapter", None)
+        return {"method": adapter.arm if adapter is not None else "stock",
+                "seed": int(self.model_cfg["seed"]), "task": self.model_cfg.get("task_name"),
+                "checkpoint_identity": self.model_cfg["checkpoint_identity"]}
 
     def _reset_client_state(self, client) -> None:
         for key in [k for k in self._virtual_env_ids if k[0] == client]:

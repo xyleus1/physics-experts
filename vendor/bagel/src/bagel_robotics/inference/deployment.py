@@ -18,6 +18,14 @@ def _with_client_id(obs):
 
 
 def eval_one_episode(TASK_ENV, model_client):
+    if os.environ.get("PHYSICS_EXPERT_COLLECT_CONFIG"):
+        from physics_experts.robodojo import eval_one_episode as collect_episode
+
+        return collect_episode(TASK_ENV, model_client)
+    if os.environ.get("BAGEL_PHYSICS_EVAL_DIR"):
+        from physics_experts.evaluation import eval_one_episode as evaluate_episode
+
+        return evaluate_episode(TASK_ENV, model_client)
     model_client.call(func_name="reset")
     model_client.call(func_name="reset_client", obs={_CLIENT_ID_FIELD: _CLIENT_ID})
 

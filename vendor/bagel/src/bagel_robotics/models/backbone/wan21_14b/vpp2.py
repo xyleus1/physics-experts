@@ -1406,7 +1406,10 @@ class VPP2(torch.nn.Module):
         return (loss_total, loss_dict)
 
     @torch.no_grad()
-    def _predict_action_noise_with_cache(
+    def _predict_action_noise_with_cache(self, *args, **kwargs):
+        return self.predict_action_noise_with_cache(*args, **kwargs)
+
+    def predict_action_noise_with_cache(
         self,
         latents_action: torch.Tensor,
         timestep_action: torch.Tensor,
@@ -1419,12 +1422,14 @@ class VPP2(torch.nn.Module):
         clean_first_frame_attention_mask: Optional[torch.Tensor] = None,
         clean_first_frame_video_seq_len: Optional[int] = None,
         clean_first_frame_start_layer: Optional[int] = None,
+        physics_token_bias: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         action_pre = self.action_expert.pre_dit(
             action_tokens=latents_action,
             timestep=timestep_action,
             context=context,
             context_mask=context_mask,
+            **({"physics_token_bias": physics_token_bias} if physics_token_bias is not None else {}),
         )
         action_tokens = self.mot.forward_action_with_video_cache(
             action_tokens=action_pre["tokens"],
@@ -1473,6 +1478,8 @@ class VPP2(torch.nn.Module):
         return_full_video: bool = False,
         full_video_num_inference_steps: Optional[int] = None,
         condition_observation_video: Optional[torch.Tensor] = None,
+        physics_token_bias: Optional[torch.Tensor] = None,
+        return_action_condition: bool = False,
     ) -> dict[str, Any]:
         self.eval()
         allowed_action_modes = {"bidirectional", "first_frame_causal", "three_frame"}
@@ -1679,6 +1686,13 @@ class VPP2(torch.nn.Module):
             }
             if clean_start_layer is not None:
                 clean_cache_kwargs["clean_first_frame_start_layer"] = clean_start_layer
+        if return_action_condition:
+            # A teacher-forced training example uses the same released prefill
+            # and masks as inference. Trainable action modules run afterwards.
+            return dict(context=context, context_mask=context_mask, video_kv_cache=video_kv_cache,
+                        attention_mask=attention_mask, video_seq_len=video_seq_len, **clean_cache_kwargs)
+        if physics_token_bias is not None:
+            clean_cache_kwargs["physics_token_bias"] = physics_token_bias
         (infer_timesteps_action, infer_deltas_action) = (
             self.infer_action_scheduler.build_inference_schedule(
                 num_inference_steps=num_inference_steps,

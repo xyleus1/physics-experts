@@ -29,6 +29,7 @@ vpp2 = "vpp2.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["vpp2", "vpp2.*"]
 
 [tool.ruff]
 target-version = "py310"

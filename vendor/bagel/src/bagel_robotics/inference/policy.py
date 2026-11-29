@@ -1,6 +1,7 @@
 """EE16 RoboDojo policy: T-shaped RGB, history8, cached-video Euler action inference."""
 
 from collections import deque
+import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 import numpy as np
@@ -153,6 +154,7 @@ class RoboDojoVPP2Policy:
         sigma_shift=1.0,
         seed=1,
         replan_steps=16,
+        physics_checkpoint=None,
     ):
         checkpoint_path = Path(checkpoint_path).resolve()
         payload = torch.load(checkpoint_path, map_location="cpu", mmap=True, weights_only=True)
@@ -196,6 +198,16 @@ class RoboDojoVPP2Policy:
         model.action_expert.load_state_dict(payload["action_expert"], strict=True)
         model.proprio_encoder.load_state_dict(payload["proprio_encoder"], strict=True)
         self.model = model.eval()
+        self.physics_adapter = None
+        if physics_checkpoint:
+            from physics_experts.model import load_policy_adapter
+
+            checkpoint = Path(physics_checkpoint).expanduser()
+            if not checkpoint.is_absolute():
+                raise ValueError("physics_checkpoint must be an absolute path")
+            self.physics_adapter = load_policy_adapter(checkpoint, device)
+            self.physics_adapter.eval()
+            self.physics_adapter.install_action_head(self.model.action_expert)
         self.processor = instantiate(data.processor).eval()
         stats = (
             Path(dataset_stats_path)
@@ -232,6 +244,7 @@ class RoboDojoVPP2Policy:
         self.visual_planning_output_root = None
         self.visual_planning_full_steps = 10
         self._history_by_env = {}
+        self._physics_frames_by_env = {}
         self._history_anchor_by_env = {}
         self._history_step_by_env = {}
         self._latest_image_by_env = {}
@@ -241,6 +254,7 @@ class RoboDojoVPP2Policy:
 
     _PER_ENV_STATE = (
         "_history_by_env",
+        "_physics_frames_by_env",
         "_history_anchor_by_env",
         "_history_step_by_env",
         "_latest_image_by_env",
@@ -269,6 +283,12 @@ class RoboDojoVPP2Policy:
         chunk is requested, preserves the native 25-Hz history timeline.
         """
         env_idx = int(observation.get("env_idx", 0))
+        adapter = getattr(self, "physics_adapter", None)
+        if (adapter is not None and adapter.uses_rgb) or observation.get("_physics_record_rgb"):
+            frames = self._physics_frames_by_env.setdefault(env_idx, deque(maxlen=4))
+            cameras = observation["observation"]
+            frames.append(tuple(np.asarray(cameras[key]["rgb"]).copy()
+                                for key in ("head_camera", "left_camera", "right_camera")))
         image = self._compose_observation_image(observation)
         self._latest_image_by_env[env_idx] = image
         if self.history_condition_frames > 0:
@@ -296,6 +316,46 @@ class RoboDojoVPP2Policy:
         normalizer = self.processor.normalizer.normalizers["action"][key]
         return normalizer.backward(action.float().cpu()).numpy()
 
+    def normalize_action(self, chunk: np.ndarray) -> torch.Tensor:
+        """Encode one physical absolute EE16 training target using the stock field statistics."""
+        target = torch.as_tensor(chunk, dtype=torch.float32, device="cpu")
+        if target.shape != (32, 16) or not torch.isfinite(target).all():
+            raise ValueError("Expected a finite [32,16] cp1000 training target")
+        key = self.processor.shape_meta["action"][0]["key"]
+        normalizer = self.processor.normalizer.normalizers["action"][key]
+        return normalizer.forward(target.unsqueeze(0)).to(device=self.model.device, dtype=self.model.torch_dtype)
+
+    def _physics_input(self, env_idx: int):
+        from physics_experts.model import prepare_rgb
+
+        frames = self._physics_frames_by_env.get(env_idx)
+        if not frames:
+            raise ValueError("Collect RGB via update_obs before requesting a physics proposal")
+        return prepare_rgb(list(frames))
+
+    @torch.no_grad()
+    def prepare_training_cache_from_frames(
+        self, current_image, condition_frames, ee16, instruction, *, action_seed, video_seed
+    ):
+        """Rebuild the released prefill from the exact uint8 history used at this replan."""
+        current = np.asarray(current_image)
+        history = np.asarray(condition_frames)
+        if current.shape != (240, 416, 3) or current.dtype != np.uint8:
+            raise ValueError("Expected one uint8 HWC cp1000 mosaic")
+        if history.shape != (9, 240, 416, 3) or history.dtype != np.uint8:
+            raise ValueError("Expected nine causal uint8 HWC cp1000 history mosaics")
+        x = torch.from_numpy(np.ascontiguousarray(current)).permute(2, 0, 1)
+        frames = torch.from_numpy(np.ascontiguousarray(history)).permute(0, 3, 1, 2).unbind()
+        condition = _uint8_to_normalized(list(frames)).unsqueeze(0)
+        return self.model.infer_action(
+            prompt=DEFAULT_PROMPT.format(task=instruction),
+            input_image=_uint8_to_normalized([x])[:, 0].unsqueeze(0),
+            condition_video=condition, action_horizon=self.action_horizon,
+            proprio=self._normalize_state(ee16), seed=int(action_seed), video_seed=int(video_seed),
+            rand_device=self.rand_device, tiled=self.tiled, num_video_frames=self.num_video_frames,
+            return_action_condition=True,
+        )
+
     def _record_history_frame(self, image: torch.Tensor, env_idx: int) -> None:
         """Append one simulator observation to the per-environment history."""
         env_idx = int(env_idx)
@@ -312,7 +372,7 @@ class RoboDojoVPP2Policy:
         self._history_step_by_env[env_idx] = step
 
     def _build_history_condition(
-        self, image: torch.Tensor, env_idx: int
+        self, image: torch.Tensor, env_idx: int, *, capture_frames: bool = False
     ) -> tuple[Optional[torch.Tensor], Optional[dict[str, Any]]]:
         """Build the exact anchor+history RGB condition expected by aligned history."""
         if self.history_condition_frames <= 0:
@@ -365,6 +425,8 @@ class RoboDojoVPP2Policy:
             "latent_frames": (len(condition_frames) - 1) // 4 + 1,
             "stride_native_steps": self.history_stride,
         }
+        if capture_frames:
+            metadata["cp_history"] = torch.stack(condition_frames).permute(0, 2, 3, 1).contiguous().numpy()
         return (condition.contiguous(), metadata)
 
     def _seeds(self, env_idx: int = 0) -> tuple[Optional[int], Optional[int]]:
@@ -378,7 +440,7 @@ class RoboDojoVPP2Policy:
         video_seed = int(action_seed + self.video_seed_offset)
         return (action_seed, video_seed)
 
-    def _infer_action_chunk(self, observation: Dict[str, Any], instruction: str) -> np.ndarray:
+    def _infer_action_chunk(self, observation: Dict[str, Any], instruction: str, *, capture_anchor=False):
         state = np.asarray(observation["joint_action"]["vector"], dtype=np.float32)
         env_idx = int(observation.get("env_idx", 0))
         image = self._latest_image_by_env.get(env_idx)
@@ -390,7 +452,7 @@ class RoboDojoVPP2Policy:
         history_metadata = None
         if self.history_condition_frames > 0:
             (history_condition, history_metadata) = self._build_history_condition(
-                image=image, env_idx=env_idx
+                image=image, env_idx=env_idx, capture_frames=capture_anchor
             )
         delta_eef_reference = state
         proprio = self._normalize_state(delta_eef_reference)
@@ -419,12 +481,25 @@ class RoboDojoVPP2Policy:
         if history_condition is not None:
             infer_kwargs["condition_video"] = history_condition
         with torch.no_grad():
+            adapter = getattr(self, "physics_adapter", None)
+            if capture_anchor or (adapter is not None and adapter.uses_rgb):
+                rgb, valid = self._physics_input(env_idx)
+            if adapter is not None and adapter.uses_rgb:
+                batched_rgb = torch.as_tensor(rgb, device=self.model.device).unsqueeze(0)
+                batched_valid = torch.as_tensor(valid, device=self.model.device).unsqueeze(0)
+                encoding = adapter.encode_rgb(batched_rgb, batched_valid)
+                infer_kwargs["physics_token_bias"] = adapter.project_action_tokens(encoding)
             prediction = self.model.infer_action(**infer_kwargs)
         action = self._denormalize_action(prediction["action"])[0]
         if action.ndim != 2 or action.shape[1] != self.output_action_dim:
             raise ValueError(
                 f"Model returned an invalid RoboDojo action chunk: expected [T,{self.output_action_dim}], got {action.shape}."
             )
+        if capture_anchor:
+            history = history_metadata["cp_history"]
+            return action, dict(cp_image=history[-1], cp_history=history, state=state.copy(),
+                                instruction=instruction, action_seed=action_seed, video_seed=video_seed,
+                                rgb=np.asarray(rgb), rgb_valid=np.asarray(valid))
         return action
 
     def reset(self) -> None:
@@ -454,4 +529,5 @@ def get_model(args):
         sigma_shift=args.get("sigma_shift") or 1,
         seed=args.get("seed", 1),
         replan_steps=args.get("replan_steps") or 16,
+        physics_checkpoint=args.get("physics_checkpoint") or os.environ.get("BAGEL_PHYSICS_CHECKPOINT"),
     )

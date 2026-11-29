@@ -109,6 +109,7 @@ def prepare_model_config(model_cfg, policy_dir=None):
                     "encoders": verify_wan(wan_root, manifest=manifest)}
     print("[Bagel-Robotics-1] " + json.dumps(verification), flush=True)
     cfg.update(checkpoint_path=str(bundle / "action.pt"),
+               checkpoint_identity=verification["checkpoint"]["checkpoint_identity"],
                video_checkpoint_path=str(bundle / "video.pt"),
                dataset_stats_path=str(bundle / "dataset_stats.json"),
                wan_model_dir=str(Path(wan_root).expanduser().resolve()),

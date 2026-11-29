@@ -41,7 +41,7 @@ bash "${SERVER_SCRIPT}" \
     "${ckpt_name}" \
     "${env_cfg_type}" \
     "${action_type}" \
-    "${seed}" \
+    "${BAGEL_PHYSICS_POLICY_SEED:-${seed}}" \
     "${policy_gpu_id}" \
     "${policy_conda_env}" \
     "${policy_server_port}" &

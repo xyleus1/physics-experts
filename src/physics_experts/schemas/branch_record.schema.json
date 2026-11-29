@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cp1000 branch attempt",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "layout_hash",
+    "name",
+    "role",
+    "coefficients",
+    "valid",
+    "status",
+    "archive",
+    "executed_count",
+    "lift",
+    "native_terminal"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "layout_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "anchor_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "role": {
+      "type": "string",
+      "minLength": 1
+    },
+    "coefficients": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      }
+    },
+    "valid": {
+      "type": "boolean"
+    },
+    "lift": {
+      "type": "boolean"
+    },
+    "native_terminal": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "terminal",
+        "replay_mismatch",
+        "failure"
+      ]
+    },
+    "archive": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "executed_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16
+    },
+    "start_pose": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "end_pose": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "executed_count": {
+            "const": 16
+          },
+          "archive": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}

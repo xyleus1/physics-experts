@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cp1000 layout attempt",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "layout_hash",
+    "layout_id",
+    "split",
+    "status",
+    "counts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "layout_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "layout_id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "split": {
+      "enum": [
+        "pilot",
+        "train",
+        "development",
+        "calibration",
+        "locked_test",
+        "transfer",
+        "reference"
+      ]
+    },
+    "status": {
+      "enum": [
+        "collecting",
+        "no_anchor",
+        "failed",
+        "invalid_repeat",
+        "complete"
+      ]
+    },
+    "anchor_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "winner_source": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "resets",
+        "approach_commands",
+        "replay_commands",
+        "branch_commands",
+        "physics_ticks",
+        "ik_failures"
+      ],
+      "properties": {
+        "resets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approach_commands": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replay_commands": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "branch_commands": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "physics_ticks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ik_failures": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

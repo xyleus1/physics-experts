@@ -1,4 +1,4 @@
-# Physical-effect guidance for VPP2
+# physics-experts
 
 Can a robot use a few measured changes in object motion to improve an action sequence it already knows how to generate? This research scaffold specifies that test for the full pretrained VPP2 policy. It contains the protocol, source audit, model interfaces, and data contract. The model integrations and experimental results are future work.
 
